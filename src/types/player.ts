@@ -1,5 +1,6 @@
 export interface VideoSource {
   id: string;
+  storageKey: string;
   title: string;
   url: string;
   kind: 'local' | 'url';

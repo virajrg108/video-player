@@ -518,6 +518,35 @@ body,
   z-index: 15;
 }
 
+/* YouTube-style Dynamic Subtitles */
+.subtitle-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  max-width: min(86%, 780px);
+  text-align: center;
+  pointer-events: none;
+  z-index: 12;
+  transition: bottom 0.22s ease;
+}
+
+.subtitle-overlay.controls-up {
+  bottom: 92px;
+}
+
+.subtitle-box {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: rgba(8, 10, 14, 0.8);
+  color: #fff;
+  font-size: clamp(0.92rem, 1.8vw, 1.25rem);
+  line-height: 1.4;
+  white-space: pre-line;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
 .hud-pill {
   display: flex;
   flex-direction: column;

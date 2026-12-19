@@ -23,6 +23,11 @@ import {
 } from 'lucide-react';
 import type { HudNotification, LoopRange, SubtitleTrack, VideoSource } from '../types/player';
 import { formatBytes, formatTime } from '../utils/formatTime';
+import {
+  clearPlaybackPosition,
+  getPlaybackPosition,
+  savePlaybackPosition,
+} from '../utils/playbackStorage';
 import { SeekBar } from './SeekBar';
 import { HudOverlay } from './HudOverlay';
 
@@ -53,6 +58,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideControlsTimer = useRef<number | null>(null);
   const hudTimer = useRef<number | null>(null);
+  const lastSavedAtRef = useRef<number>(0);
 
   const activeSource = activeIndex >= 0 && activeIndex < playlist.length ? playlist[activeIndex] : null;
 
@@ -68,6 +74,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [activeSubtitleLines, setActiveSubtitleLines] = useState<string[]>([]);
   const [loopRange, setLoopRange] = useState<LoopRange>({ a: null, b: null });
   const [hud, setHud] = useState<HudNotification | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -113,6 +120,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     setResolution(null);
     setShowSpeedMenu(false);
     setShowScreenshotMenu(false);
+    lastSavedAtRef.current = 0;
   }, [activeSource?.id]);
 
   // Sync playbackRate to video element
@@ -122,12 +130,52 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   }, [playbackRate, activeSource?.id]);
 
-  // Sync subtitle track visibility
+  // Save playback position before page unload
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      const video = videoRef.current;
+      if (video && activeSource && video.currentTime > 1) {
+        void savePlaybackPosition(activeSource.storageKey, video.currentTime);
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [activeSource]);
+
+  // Sync subtitle track visibility & extract active cues for YouTube-style positioning
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || video.textTracks.length === 0) return;
-    video.textTracks[0].mode = captionsEnabled ? 'showing' : 'hidden';
-  }, [captionsEnabled, subtitle?.id]);
+    if (!video || !subtitle) {
+      setActiveSubtitleLines([]);
+      return;
+    }
+
+    const syncTrack = () => {
+      const track = video.textTracks[0];
+      if (!track) return;
+      // Keep native rendering hidden so our custom overlay renders cues above the control bar
+      track.mode = captionsEnabled ? 'hidden' : 'disabled';
+      if (!captionsEnabled || !track.activeCues) {
+        setActiveSubtitleLines([]);
+        return;
+      }
+      const lines: string[] = [];
+      for (let i = 0; i < track.activeCues.length; i += 1) {
+        const cue = track.activeCues[i] as VTTCue;
+        if (cue.text) {
+          lines.push(cue.text.replace(/<[^>]+>/g, ''));
+        }
+      }
+      setActiveSubtitleLines(lines);
+    };
+
+    syncTrack();
+    const track = video.textTracks[0];
+    if (track) {
+      track.addEventListener('cuechange', syncTrack);
+      return () => track.removeEventListener('cuechange', syncTrack);
+    }
+  }, [captionsEnabled, subtitle?.id, activeSource?.id]);
 
   // Fullscreen listener
   useEffect(() => {
@@ -484,6 +532,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (loopRange.a !== null && loopRange.b !== null && t >= loopRange.b) {
       video.currentTime = loopRange.a;
     }
+
+    // Persist playback position to IndexedDB (throttled to ~1s)
+    if (activeSource && t > 1 && duration > 0 && t < duration - 2) {
+      const now = Date.now();
+      if (now - lastSavedAtRef.current >= 1000) {
+        lastSavedAtRef.current = now;
+        void savePlaybackPosition(activeSource.storageKey, t);
+      }
+    }
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -529,18 +586,40 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               onClick={togglePlay}
               onDoubleClick={toggleFullscreen}
               onPlay={() => setIsPlaying(true)}
-              onPause={() => setIsPlaying(false)}
+              onPause={() => {
+                setIsPlaying(false);
+                const v = videoRef.current;
+                if (v && activeSource && v.currentTime > 1 && (!v.duration || v.currentTime < v.duration - 2)) {
+                  void savePlaybackPosition(activeSource.storageKey, v.currentTime);
+                }
+              }}
               onTimeUpdate={handleTimeUpdate}
               onLoadedMetadata={() => {
                 const v = videoRef.current;
-                if (!v) return;
-                setDuration(v.duration || 0);
+                if (!v || !activeSource) return;
+                const videoDuration = v.duration || 0;
+                setDuration(videoDuration);
                 if (v.videoWidth && v.videoHeight) {
                   setResolution(`${v.videoWidth}×${v.videoHeight}`);
                 }
+                void getPlaybackPosition(activeSource.storageKey).then((savedTime) => {
+                  if (
+                    savedTime !== null &&
+                    savedTime > 1 &&
+                    (videoDuration === 0 || savedTime < videoDuration - 2) &&
+                    videoRef.current === v
+                  ) {
+                    v.currentTime = savedTime;
+                    setCurrentTime(savedTime);
+                    showHud('play', `Resumed at ${formatTime(savedTime)}`);
+                  }
+                });
               }}
               onEnded={() => {
                 setIsPlaying(false);
+                if (activeSource) {
+                  void clearPlaybackPosition(activeSource.storageKey);
+                }
                 if (activeIndex < playlist.length - 1) {
                   onSelectIndex(activeIndex + 1);
                 }
@@ -561,6 +640,19 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 />
               )}
             </video>
+
+            {captionsEnabled && activeSubtitleLines.length > 0 && (
+              <div
+                className={`subtitle-overlay ${controlsVisible ? 'controls-up' : ''}`}
+                aria-live="off"
+              >
+                <div className="subtitle-box">
+                  {activeSubtitleLines.map((line, i) => (
+                    <div key={i}>{line}</div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <HudOverlay notification={hud} />
 

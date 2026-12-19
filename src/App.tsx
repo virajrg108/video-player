@@ -34,6 +34,7 @@ export function App() {
         objectUrlsRef.current.add(url);
         return {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          storageKey: `local:${file.name}:${file.size}:${file.lastModified}`,
           title: file.name,
           url,
           kind: 'local',
@@ -67,6 +68,7 @@ export function App() {
 
     const newSource: VideoSource = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      storageKey: `url:${rawUrl}`,
       title: parsedTitle,
       url: rawUrl,
       kind: 'url',
