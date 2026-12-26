@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { SubtitleTrack, VideoSource } from './types/player';
 import { srtToVtt } from './utils/srtToVtt';
+import { extractYouTubeId } from './utils/youtube';
 import { SourceBar } from './components/SourceBar';
 import { VideoPlayer } from './components/VideoPlayer';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -57,6 +58,38 @@ export function App() {
   );
 
   const handleLoadUrl = useCallback((rawUrl: string) => {
+    const ytId = extractYouTubeId(rawUrl);
+    if (ytId) {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const newSource: VideoSource = {
+        id,
+        storageKey: `yt:${ytId}`,
+        title: `YouTube Video (${ytId})`,
+        url: rawUrl,
+        kind: 'youtube',
+        youtubeId: ytId,
+      };
+      setPlaylist((prev) => {
+        const next = [...prev, newSource];
+        setActiveIndex(next.length - 1);
+        return next;
+      });
+      // Non-blocking title lookup via YouTube oEmbed
+      fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${ytId}&format=json`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { title?: string } | null) => {
+          if (data?.title) {
+            setPlaylist((prev) =>
+              prev.map((item) => (item.id === id ? { ...item, title: data.title! } : item))
+            );
+          }
+        })
+        .catch(() => {
+          // Keep fallback title
+        });
+      return;
+    }
+
     let parsedTitle = rawUrl;
     try {
       const u = new URL(rawUrl);

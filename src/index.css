@@ -216,6 +216,36 @@ body,
   display: block;
 }
 
+.youtube-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
+  min-height: 440px;
+  background: #000;
+}
+
+.player-stage.is-fullscreen .youtube-stage {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.youtube-host,
+.youtube-host iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.youtube-click-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: transparent;
+}
+
 /* Top Bar Overlay */
 .player-top-bar {
   position: absolute;
@@ -227,6 +257,7 @@ body,
   opacity: 0;
   transition: opacity 0.22s ease;
   pointer-events: none;
+  z-index: 10;
 }
 
 .player-top-bar.visible {
@@ -274,6 +305,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 10px;
+  z-index: 10;
 }
 
 .controls-overlay.visible {
@@ -355,6 +387,15 @@ body,
   transform: translateX(-50%);
 }
 
+.seekbar-hidden-video {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  left: -9999px;
+}
+
 .seekbar-tooltip {
   position: absolute;
   bottom: 24px;
@@ -366,6 +407,41 @@ body,
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  z-index: 18;
+}
+
+.seekbar-tooltip.has-preview {
+  bottom: 28px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgba(9, 11, 16, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+}
+
+.seekbar-preview-canvas {
+  width: 160px;
+  height: 90px;
+  border-radius: 5px;
+  background: #000;
+  display: block;
+  opacity: 0.35;
+  transition: opacity 0.15s ease;
+}
+
+.seekbar-preview-canvas.ready {
+  opacity: 1;
+}
+
+.seekbar-tooltip-time {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  padding-bottom: 1px;
 }
 
 /* Controls Row */

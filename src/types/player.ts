@@ -3,7 +3,8 @@ export interface VideoSource {
   storageKey: string;
   title: string;
   url: string;
-  kind: 'local' | 'url';
+  kind: 'local' | 'url' | 'youtube';
+  youtubeId?: string;
   sizeBytes?: number;
   mimeType?: string;
 }

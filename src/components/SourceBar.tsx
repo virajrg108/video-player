@@ -44,7 +44,7 @@ export const SourceBar: React.FC<SourceBarProps> = ({
           type="url"
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
-          placeholder="Paste direct video URL (.mp4, .webm, .ogg)..."
+          placeholder="Paste direct video URL (.mp4, .webm) or YouTube link..."
           aria-label="Video URL"
         />
         <button type="submit" className="btn btn-primary" disabled={!urlInput.trim()}>
